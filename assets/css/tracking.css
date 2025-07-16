@@ -1,0 +1,440 @@
+/**
+ * PostEx Order Tracking CSS
+ * This can be customized to match your WordPress theme
+ */
+
+/* Main Container */
+.postex-tracking-container {
+    margin: 30px 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
+}
+
+/* Tracking Form */
+.postex-tracking-form {
+    background-color: #fff;
+    border-radius: 4px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    padding: 25px;
+    margin-bottom: 30px;
+}
+
+.postex-tracking-form h2 {
+    margin-top: 0;
+    margin-bottom: 20px;
+    font-size: 24px;
+    font-weight: 600;
+    color: #23282d;
+}
+
+.form-group {
+    margin-bottom: 20px;
+}
+
+.form-group label {
+    display: block;
+    margin-bottom: 8px;
+    font-weight: 600;
+}
+
+.form-group input[type="text"] {
+    width: 100%;
+    padding: 10px 12px;
+    font-size: 16px;
+    line-height: 1.5;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.07);
+}
+
+.form-group input[type="text"]:focus {
+    border-color: #2271b1;
+    box-shadow: 0 0 0 1px #2271b1;
+    outline: 2px solid transparent;
+}
+
+/* Loading and Error States */
+.postex-loading {
+    text-align: center;
+    padding: 20px;
+    background-color: #f8f9fa;
+    border-radius: 4px;
+    color: #6c757d;
+}
+
+.postex-loading:after {
+    content: '...';
+    animation: dots 1.5s steps(5, end) infinite;
+}
+
+@keyframes dots {
+    0%, 20% {
+        content: '.';
+    }
+    40% {
+        content: '..';
+    }
+    60%, 100% {
+        content: '...';
+    }
+}
+
+.postex-error {
+    padding: 15px;
+    background-color: #f8d7da;
+    border-left: 4px solid #dc3545;
+    color: #721c24;
+    border-radius: 3px;
+}
+
+/* Tracking Results */
+.postex-tracking-result {
+    background-color: #fff;
+    border-radius: 4px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    padding: 25px;
+    margin-top: 20px;
+}
+
+/* Tracking Header */
+.postex-tracking-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 15px;
+    margin-bottom: 20px;
+    border-bottom: 1px solid #e5e5e5;
+}
+
+.postex-tracking-header h3 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 600;
+    color: #23282d;
+}
+
+.postex-status-badge {
+    display: inline-block;
+    padding: 6px 12px;
+    border-radius: 30px;
+    font-size: 14px;
+    font-weight: 500;
+    color: #fff;
+    text-align: center;
+}
+
+.status-delivered {
+    background-color: #28a745;
+}
+
+.status-transit {
+    background-color: #007bff;
+}
+
+.status-processing {
+    background-color: #ffc107;
+    color: #212529;
+}
+
+.status-returned {
+    background-color: #dc3545;
+}
+
+.status-problem {
+    background-color: #6f42c1;
+}
+
+/* Tracking Summary */
+.postex-tracking-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 20px;
+    margin-bottom: 25px;
+}
+
+.postex-tracking-detail {
+    margin-bottom: 15px;
+}
+
+.postex-tracking-detail .label {
+    display: block;
+    font-size: 14px;
+    color: #6c757d;
+    margin-bottom: 4px;
+}
+
+.postex-tracking-detail .value {
+    font-size: 16px;
+    font-weight: 600;
+    color: #212529;
+}
+
+/* Timeline */
+.postex-tracking-timeline {
+    margin-bottom: 30px;
+}
+
+.postex-tracking-timeline h4 {
+    margin-top: 0;
+    margin-bottom: 20px;
+    font-size: 18px;
+    font-weight: 600;
+    color: #23282d;
+}
+
+.postex-timeline {
+    position: relative;
+    padding: 0;
+    margin: 0;
+    list-style: none;
+}
+
+.postex-timeline:before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 12px;
+    width: 2px;
+    background: #e9ecef;
+}
+
+.postex-timeline-item {
+    position: relative;
+    padding-left: 40px;
+    margin-bottom: 25px;
+}
+
+.postex-timeline-item:last-child {
+    margin-bottom: 0;
+}
+
+.postex-timeline-marker {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background-color: #007bff;
+    border: 2px solid #fff;
+    box-shadow: 0 0 0 4px rgba(0, 123, 255, 0.2);
+}
+
+.postex-timeline-content {
+    background-color: #f8f9fa;
+    border-radius: 4px;
+    padding: 15px;
+}
+
+.postex-timeline-content h5 {
+    margin-top: 0;
+    margin-bottom: 5px;
+    font-size: 16px;
+    font-weight: 600;
+    color: #212529;
+}
+
+.postex-timeline-date {
+    margin: 0;
+    font-size: 14px;
+    color: #6c757d;
+}
+
+/* Shipping Details */
+.postex-shipping-details {
+    margin-top: 25px;
+}
+
+.postex-shipping-details h4 {
+    margin-top: 0;
+    margin-bottom: 20px;
+    font-size: 18px;
+    font-weight: 600;
+    color: #23282d;
+}
+
+.postex-shipping-info {
+    background-color: #f8f9fa;
+    border-radius: 4px;
+    padding: 20px;
+}
+
+.postex-shipping-detail {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 15px;
+}
+
+.postex-shipping-detail:last-child {
+    margin-bottom: 0;
+}
+
+.postex-shipping-detail .label {
+    font-size: 14px;
+    color: #6c757d;
+    margin-bottom: 4px;
+}
+
+.postex-shipping-detail .value {
+    font-size: 16px;
+    font-weight: 500;
+    color: #212529;
+}
+
+/* Responsive adjustments */
+@media (max-width: 576px) {
+    .postex-tracking-header {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+    
+    .postex-status-badge {
+        margin-top: 10px;
+    }
+    
+    .postex-tracking-summary {
+        grid-template-columns: 1fr;
+    }
+    
+    .postex-timeline-item {
+        padding-left: 30px;
+    }
+    
+    .postex-timeline:before {
+        left: 10px;
+    }
+    
+    .postex-timeline-marker {
+        width: 20px;
+        height: 20px;
+    }
+}
+
+/* Button styling */
+#postex-track-button {
+    background-color: #2271b1;
+    color: #fff;
+    border: none;
+    padding: 10px 15px;
+    font-size: 16px;
+    font-weight: 500;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background-color 0.3s ease;
+}
+
+#postex-track-button:hover {
+    background-color: #135e96;
+}
+
+#postex-track-button:focus {
+    outline: none;
+    box-shadow: 0 0 0 1px #fff, 0 0 0 3px #2271b1;
+}
+
+/* Print styles */
+@media print {
+    .postex-tracking-form,
+    #postex-track-button {
+        display: none;
+    }
+    
+    .postex-tracking-container {
+        margin: 0;
+        padding: 0;
+    }
+    
+    .postex-tracking-result {
+        box-shadow: none;
+        border: 1px solid #ddd;
+    }
+    
+    .postex-timeline:before {
+        background: #aaa;
+    }
+    
+    .postex-timeline-marker {
+        border: 1px solid #555;
+        box-shadow: none;
+    }
+    
+    .postex-status-badge {
+        border: 1px solid #000;
+    }
+    
+    .status-delivered {
+        background-color: #eee;
+        color: #000;
+    }
+    
+    .status-transit {
+        background-color: #eee;
+        color: #000;
+    }
+    
+    .status-processing {
+        background-color: #eee;
+        color: #000;
+    }
+    
+    .status-returned {
+        background-color: #eee;
+        color: #000;
+    }
+    
+    .status-problem {
+        background-color: #eee;
+        color: #000;
+    }
+}
+
+/* Custom branding section - can be modified to match site theme */
+.postex-branding {
+    text-align: center;
+    margin-bottom: 20px;
+}
+
+.postex-branding img {
+    max-height: 50px;
+    width: auto;
+}
+
+/* Additional status styles */
+.status-picked-up {
+    background-color: #17a2b8;
+}
+
+.status-attempted {
+    background-color: #fd7e14;
+}
+
+.status-cancelled {
+    background-color: #6c757d;
+}
+
+/* No results message */
+.postex-no-results {
+    text-align: center;
+    padding: 30px;
+    background-color: #f8f9fa;
+    border-radius: 4px;
+    margin-top: 20px;
+}
+
+.postex-no-results h3 {
+    color: #6c757d;
+    margin-top: 0;
+}
+
+.postex-no-results p {
+    margin-bottom: 0;
+    color: #6c757d;
+}
+
+/* Custom focus outline for accessibility */
+.postex-tracking-container a:focus,
+.postex-tracking-container button:focus,
+.postex-tracking-container input:focus {
+    outline: 2px solid #2271b1;
+    outline-offset: 2px;
+}
