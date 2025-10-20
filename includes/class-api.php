@@ -14,21 +14,49 @@ if (!defined('ABSPATH')) {
  * Handles all API communication with the PostEx services.
  */
 class PostEx_API {
-    
+
     /**
      * API base URL
      *
      * @var string
      */
     private $api_base_url = 'https://api.postex.pk/services/integration/api/order/v1';
-    
+
     /**
      * API token
      *
      * @var string
      */
     private $api_token;
-    
+
+    /**
+     * API endpoint constants
+     */
+    const ENDPOINT_TRACK_ORDER = '/track-order/';
+    const ENDPOINT_OPERATIONAL_CITIES = '/get-operational-city';
+    const ENDPOINT_ORDER_STATUSES = '/get-order-status';
+
+    /**
+     * HTTP timeout in seconds
+     */
+    const HTTP_TIMEOUT = 30;
+
+    /**
+     * Status class mapping for different order statuses
+     *
+     * @var array
+     */
+    private $status_classes = array(
+        'Delivered' => 'status-delivered',
+        'Out For Delivery' => 'status-transit',
+        'Package on Root' => 'status-transit',
+        'At PostEx Warehouse' => 'status-processing',
+        'Returned' => 'status-returned',
+        'Delivery Under Review' => 'status-problem',
+        'Picked By PostEx' => 'status-picked-up',
+        'Attempted' => 'status-attempted'
+    );
+
     /**
      * Constructor
      */
@@ -37,175 +65,137 @@ class PostEx_API {
     }
     
     /**
+     * Make a generic API request
+     *
+     * @param string $endpoint API endpoint (without base URL)
+     * @param string $method HTTP method (GET or POST)
+     * @param array  $body Request body for POST requests
+     * @return array|WP_Error API response data or WP_Error on failure
+     */
+    private function make_api_request($endpoint, $method = 'GET', $body = array()) {
+        if (empty($this->api_token)) {
+            return new WP_Error(
+                'postex_api_token_missing',
+                __('API token is not configured', 'postex-tracking')
+            );
+        }
+
+        $url = $this->api_base_url . $endpoint;
+
+        $args = array(
+            'headers' => array(
+                'token' => $this->api_token,
+                'Content-Type' => 'application/json'
+            ),
+            'timeout' => self::HTTP_TIMEOUT,
+            'method' => strtoupper($method)
+        );
+
+        if (!empty($body) && $method === 'POST') {
+            $args['body'] = wp_json_encode($body);
+        }
+
+        $response = wp_remote_request($url, $args);
+
+        if (is_wp_error($response)) {
+            $this->log_error('API request failed', array(
+                'endpoint' => $endpoint,
+                'error' => $response->get_error_message()
+            ));
+            return $response;
+        }
+
+        $response_code = wp_remote_retrieve_response_code($response);
+        $response_body = wp_remote_retrieve_body($response);
+
+        if ($response_code !== 200) {
+            $error_message = sprintf(__('API Error: HTTP %s', 'postex-tracking'), $response_code);
+            $this->log_error('API returned non-200 status', array(
+                'endpoint' => $endpoint,
+                'status_code' => $response_code,
+                'response_body' => $response_body
+            ));
+            return new WP_Error('postex_api_error', $error_message);
+        }
+
+        $data = json_decode($response_body, true);
+
+        if (json_last_error() !== JSON_ERROR_NONE) {
+            $this->log_error('JSON decode error', array(
+                'endpoint' => $endpoint,
+                'json_error' => json_last_error_msg()
+            ));
+            return new WP_Error(
+                'postex_json_error',
+                __('Error decoding API response', 'postex-tracking')
+            );
+        }
+
+        if (!isset($data['statusCode']) || $data['statusCode'] !== '200') {
+            $message = isset($data['statusMessage']) ? $data['statusMessage'] : __('Unknown error', 'postex-tracking');
+            $this->log_error('API returned error status', array(
+                'endpoint' => $endpoint,
+                'status_code' => isset($data['statusCode']) ? $data['statusCode'] : 'unknown',
+                'message' => $message
+            ));
+            return new WP_Error('postex_error', $message);
+        }
+
+        return $data;
+    }
+
+    /**
      * Get tracking information
      *
      * @param string $tracking_number Tracking number
      * @return array|WP_Error Tracking information or WP_Error on failure
      */
     public function get_tracking_info($tracking_number) {
-        if (empty($this->api_token)) {
-            return new WP_Error(
-                'postex_api_token_missing',
-                __('API token is not configured', 'postex-tracking')
-            );
-        }
-        
         $tracking_number = sanitize_text_field($tracking_number);
-        
-        $url = $this->api_base_url . '/track-order/' . urlencode($tracking_number);
-        
-        $args = array(
-            'headers' => array(
-                'token' => $this->api_token,
-                'Content-Type' => 'application/json'
-            ),
-            'timeout' => 30
-        );
-        
-        $response = wp_remote_get($url, $args);
-        
-        if (is_wp_error($response)) {
-            return $response;
-        }
-        
-        $response_code = wp_remote_retrieve_response_code($response);
-        $response_body = wp_remote_retrieve_body($response);
-        
-        if ($response_code !== 200) {
+
+        if (empty($tracking_number)) {
             return new WP_Error(
-                'postex_api_error',
-                sprintf(__('API Error: %s', 'postex-tracking'), $response_code)
+                'postex_invalid_tracking_number',
+                __('Invalid tracking number provided', 'postex-tracking')
             );
         }
-        
-        $data = json_decode($response_body, true);
-        
-        if (json_last_error() !== JSON_ERROR_NONE) {
-            return new WP_Error(
-                'postex_json_error',
-                __('Error decoding API response', 'postex-tracking')
-            );
-        }
-        
-        if (!isset($data['statusCode']) || $data['statusCode'] !== '200') {
-            $message = isset($data['statusMessage']) ? $data['statusMessage'] : __('Unknown error', 'postex-tracking');
-            return new WP_Error(
-                'postex_error',
-                $message
-            );
-        }
-        
-        return $data;
+
+        $endpoint = self::ENDPOINT_TRACK_ORDER . urlencode($tracking_number);
+        return $this->make_api_request($endpoint);
     }
-    
+
     /**
      * Get operational cities
      *
      * @return array|WP_Error List of operational cities or WP_Error on failure
      */
     public function get_operational_cities() {
-        if (empty($this->api_token)) {
-            return new WP_Error(
-                'postex_api_token_missing',
-                __('API token is not configured', 'postex-tracking')
-            );
-        }
-        
-        $url = $this->api_base_url . '/get-operational-city';
-        
-        $args = array(
-            'headers' => array(
-                'token' => $this->api_token,
-                'Content-Type' => 'application/json'
-            ),
-            'timeout' => 30
-        );
-        
-        $response = wp_remote_get($url, $args);
-        
-        if (is_wp_error($response)) {
-            return $response;
-        }
-        
-        $response_code = wp_remote_retrieve_response_code($response);
-        $response_body = wp_remote_retrieve_body($response);
-        
-        if ($response_code !== 200) {
-            return new WP_Error(
-                'postex_api_error',
-                sprintf(__('API Error: %s', 'postex-tracking'), $response_code)
-            );
-        }
-        
-        $data = json_decode($response_body, true);
-        
-        if (json_last_error() !== JSON_ERROR_NONE) {
-            return new WP_Error(
-                'postex_json_error',
-                __('Error decoding API response', 'postex-tracking')
-            );
-        }
-        
-        if (!isset($data['statusCode']) || $data['statusCode'] !== '200') {
-            $message = isset($data['statusMessage']) ? $data['statusMessage'] : __('Unknown error', 'postex-tracking');
-            return new WP_Error(
-                'postex_error',
-                $message
-            );
-        }
-        
-        return $data;
+        return $this->make_api_request(self::ENDPOINT_OPERATIONAL_CITIES);
     }
-    
+
     /**
      * Get order status options
      *
      * @return array|WP_Error Order status options or WP_Error on failure
      */
     public function get_order_statuses() {
-        if (empty($this->api_token)) {
-            return new WP_Error(
-                'postex_api_token_missing',
-                __('API token is not configured', 'postex-tracking')
-            );
+        return $this->make_api_request(self::ENDPOINT_ORDER_STATUSES);
+    }
+
+    /**
+     * Log error messages for debugging
+     *
+     * @param string $message Error message
+     * @param array  $context Additional context data
+     */
+    private function log_error($message, $context = array()) {
+        if (defined('WP_DEBUG') && WP_DEBUG === true) {
+            error_log(sprintf(
+                '[PostEx API] %s: %s',
+                $message,
+                wp_json_encode($context)
+            ));
         }
-        
-        $url = $this->api_base_url . '/get-order-status';
-        
-        $args = array(
-            'headers' => array(
-                'token' => $this->api_token,
-                'Content-Type' => 'application/json'
-            ),
-            'timeout' => 30
-        );
-        
-        $response = wp_remote_get($url, $args);
-        
-        if (is_wp_error($response)) {
-            return $response;
-        }
-        
-        $response_code = wp_remote_retrieve_response_code($response);
-        $response_body = wp_remote_retrieve_body($response);
-        
-        if ($response_code !== 200) {
-            return new WP_Error(
-                'postex_api_error',
-                sprintf(__('API Error: %s', 'postex-tracking'), $response_code)
-            );
-        }
-        
-        $data = json_decode($response_body, true);
-        
-        if (json_last_error() !== JSON_ERROR_NONE) {
-            return new WP_Error(
-                'postex_json_error',
-                __('Error decoding API response', 'postex-tracking')
-            );
-        }
-        
-        return $data;
     }
     
     /**
@@ -218,30 +208,10 @@ class PostEx_API {
         if (!isset($data['dist'])) {
             return null;
         }
-        
+
         $order_info = $data['dist'];
-        
-        // Status mapping
-        $status_classes = array(
-            'Delivered' => 'status-delivered',
-            'Out For Delivery' => 'status-transit',
-            'Package on Root' => 'status-transit',
-            'At PostEx Warehouse' => 'status-processing',
-            'Returned' => 'status-returned',
-            'Delivery Under Review' => 'status-problem',
-            'Picked By PostEx' => 'status-picked-up',
-            'Attempted' => 'status-attempted'
-        );
-        
         $current_status = isset($order_info['transactionStatus']) ? $order_info['transactionStatus'] : 'Processing';
-        $status_class = 'status-processing';
-        
-        foreach ($status_classes as $status_text => $class) {
-            if (stripos($current_status, $status_text) !== false) {
-                $status_class = $class;
-                break;
-            }
-        }
+        $status_class = $this->get_status_class($current_status);
         
         // Format tracking history
         $tracking_history = array();
@@ -277,6 +247,21 @@ class PostEx_API {
     }
     
     /**
+     * Get status CSS class based on status text
+     *
+     * @param string $status_text Order status text
+     * @return string CSS class for the status
+     */
+    private function get_status_class($status_text) {
+        foreach ($this->status_classes as $status_keyword => $class) {
+            if (stripos($status_text, $status_keyword) !== false) {
+                return $class;
+            }
+        }
+        return 'status-processing'; // Default status class
+    }
+
+    /**
      * Format date for display
      *
      * @param string $date_string Date string from API
@@ -286,8 +271,15 @@ class PostEx_API {
         if (empty($date_string)) {
             return '';
         }
-        
-        $date = strtotime($date_string);
-        return date_i18n(get_option('date_format') . ' ' . get_option('time_format'), $date);
+
+        $timestamp = strtotime($date_string);
+        if ($timestamp === false) {
+            return $date_string; // Return original if parsing fails
+        }
+
+        return date_i18n(
+            get_option('date_format') . ' ' . get_option('time_format'),
+            $timestamp
+        );
     }
 }

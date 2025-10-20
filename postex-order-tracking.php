@@ -21,6 +21,13 @@ define('POSTEX_TRACKING_PATH', plugin_dir_path(__FILE__));
 define('POSTEX_TRACKING_URL', plugin_dir_url(__FILE__));
 define('POSTEX_TRACKING_BASENAME', plugin_basename(__FILE__));
 
+// Define option names
+define('POSTEX_OPTION_API_TOKEN', 'postex_api_token');
+
+// Define nonce names
+define('POSTEX_NONCE_TRACKING', 'postex-tracking-nonce');
+define('POSTEX_NONCE_TEST_CONNECTION', 'postex-test-connection');
+
 // Include required files
 require_once POSTEX_TRACKING_PATH . 'includes/class-api.php';
 
@@ -50,43 +57,51 @@ class PostEx_Order_Tracking {
     }
     
     /**
-     * Constructor
+     * Constructor - Initialize plugin
      */
-    // Initialize plugin
-private function __construct() {
-    // Get API settings
-    $this->api = new PostEx_API();
-    
-    // Register activation hook
-    register_activation_hook(__FILE__, array($this, 'activate'));
-    
-    // Initialize plugin
-    add_action('init', array($this, 'init'));
-    
-    // Add admin menu
-    add_action('admin_menu', array($this, 'add_admin_menu'));
-    
-    // Register settings
-    add_action('admin_init', array($this, 'register_settings'));
-    
-    // Add shortcode
-    add_shortcode('postex_tracking_form', array($this, 'tracking_form_shortcode'));
-    
-    // Register AJAX handler for tracking
-    add_action('wp_ajax_postex_track_order', array($this, 'ajax_track_order'));
-    add_action('wp_ajax_nopriv_postex_track_order', array($this, 'ajax_track_order'));
-    
-    // Enqueue scripts and styles
-    add_action('wp_enqueue_scripts', array($this, 'enqueue_scripts'));
-}
+    private function __construct() {
+        // Initialize API handler
+        $this->api = new PostEx_API();
+
+        // Register activation hook
+        register_activation_hook(__FILE__, array($this, 'activate'));
+
+        // Initialize plugin hooks
+        $this->init_hooks();
+    }
+
+    /**
+     * Initialize WordPress hooks
+     */
+    private function init_hooks() {
+        // Core initialization
+        add_action('init', array($this, 'init'));
+
+        // Admin hooks
+        add_action('admin_menu', array($this, 'add_admin_menu'));
+        add_action('admin_init', array($this, 'register_settings'));
+        add_action('admin_enqueue_scripts', array($this, 'enqueue_admin_scripts'));
+
+        // Frontend hooks
+        add_action('wp_enqueue_scripts', array($this, 'enqueue_scripts'));
+        add_shortcode('postex_tracking_form', array($this, 'tracking_form_shortcode'));
+
+        // AJAX handlers
+        add_action('wp_ajax_postex_track_order', array($this, 'ajax_track_order'));
+        add_action('wp_ajax_nopriv_postex_track_order', array($this, 'ajax_track_order'));
+        add_action('wp_ajax_postex_test_connection', array($this, 'test_api_connection'));
+
+        // Plugin action links
+        add_filter('plugin_action_links_' . POSTEX_TRACKING_BASENAME, array($this, 'add_settings_link'));
+    }
     
     /**
      * Plugin activation
      */
     public function activate() {
         // Create default settings
-        if (!get_option('postex_api_token')) {
-            add_option('postex_api_token', '');
+        if (!get_option(POSTEX_OPTION_API_TOKEN)) {
+            add_option(POSTEX_OPTION_API_TOKEN, '');
         }
     }
     
@@ -115,17 +130,25 @@ private function __construct() {
      * Register settings
      */
     public function register_settings() {
-        register_setting('postex_tracking_options', 'postex_api_token');
-        
+        register_setting(
+            'postex_tracking_options',
+            POSTEX_OPTION_API_TOKEN,
+            array(
+                'type' => 'string',
+                'sanitize_callback' => 'sanitize_text_field',
+                'default' => ''
+            )
+        );
+
         add_settings_section(
             'postex_tracking_main',
             __('API Settings', 'postex-tracking'),
             array($this, 'settings_section_callback'),
             'postex-tracking'
         );
-        
+
         add_settings_field(
-            'postex_api_token',
+            POSTEX_OPTION_API_TOKEN,
             __('API Token', 'postex-tracking'),
             array($this, 'api_token_callback'),
             'postex-tracking',
@@ -144,9 +167,14 @@ private function __construct() {
      * API token field callback
      */
     public function api_token_callback() {
-        $api_token = get_option('postex_api_token');
-        echo '<input type="text" name="postex_api_token" value="' . esc_attr($api_token) . '" size="40" class="regular-text" />';
-        echo '<p class="description">' . __('Enter your PostEx API token. You can get this from your PostEx account.', 'postex-tracking') . '</p>';
+        $api_token = get_option(POSTEX_OPTION_API_TOKEN, '');
+        printf(
+            '<input type="text" id="%s" name="%s" value="%s" class="regular-text" />',
+            esc_attr(POSTEX_OPTION_API_TOKEN),
+            esc_attr(POSTEX_OPTION_API_TOKEN),
+            esc_attr($api_token)
+        );
+        echo '<p class="description">' . esc_html__('Enter your PostEx API token. You can get this from your PostEx account.', 'postex-tracking') . '</p>';
     }
     
     /**
@@ -184,40 +212,6 @@ private function __construct() {
                     <button type="button" id="postex-test-api" class="button button-secondary"><?php _e('Test Connection', 'postex-tracking'); ?></button>
                     <span id="postex-test-result" style="display: inline-block; margin-left: 10px;"></span>
                 </div>
-                
-                <script type="text/javascript">
-                    jQuery(document).ready(function($) {
-                        $('#postex-test-api').on('click', function() {
-                            var $button = $(this);
-                            var $result = $('#postex-test-result');
-                            
-                            $button.prop('disabled', true);
-                            $result.html('<?php _e('Testing connection...', 'postex-tracking'); ?>');
-                            
-                            $.ajax({
-                                url: ajaxurl,
-                                type: 'POST',
-                                data: {
-                                    action: 'postex_test_connection',
-                                    nonce: '<?php echo wp_create_nonce('postex-test-connection'); ?>'
-                                },
-                                success: function(response) {
-                                    if (response.success) {
-                                        $result.html('<span style="color: green;">' + response.data.message + '</span>');
-                                    } else {
-                                        $result.html('<span style="color: red;">' + response.data.message + '</span>');
-                                    }
-                                },
-                                error: function() {
-                                    $result.html('<span style="color: red;"><?php _e('Error testing connection', 'postex-tracking'); ?></span>');
-                                },
-                                complete: function() {
-                                    $button.prop('disabled', false);
-                                }
-                            });
-                        });
-                    });
-                </script>
             </div>
         </div>
         <?php
@@ -232,42 +226,71 @@ private function __construct() {
         return $links;
     }
     
-  /**
- * Enqueue scripts and styles
- */
-public function enqueue_scripts() {
-    // Only load on pages where our shortcode is used
-    global $post;
-    if (is_a($post, 'WP_Post') && has_shortcode($post->post_content, 'postex_tracking_form')) {
-        wp_enqueue_style(
-            'postex-tracking-style',
-            POSTEX_TRACKING_URL . 'assets/css/tracking.css',
-            array(),
-            POSTEX_TRACKING_VERSION
-        );
-        
+    /**
+     * Enqueue admin scripts and styles
+     */
+    public function enqueue_admin_scripts($hook) {
+        // Only load on our settings page
+        if ($hook !== 'settings_page_postex-tracking') {
+            return;
+        }
+
         wp_enqueue_script(
-            'postex-tracking-script',
-            POSTEX_TRACKING_URL . 'assets/js/tracking.js',
+            'postex-admin-script',
+            POSTEX_TRACKING_URL . 'assets/js/admin.js',
             array('jquery'),
             POSTEX_TRACKING_VERSION,
             true
         );
-        
+
         wp_localize_script(
-            'postex-tracking-script',
-            'postex_tracking',
+            'postex-admin-script',
+            'postex_admin',
             array(
                 'ajax_url' => admin_url('admin-ajax.php'),
-                'nonce' => wp_create_nonce('postex-tracking-nonce'),
-                'error_message' => __('An error occurred. Please try again.', 'postex-tracking'),
-                'empty_tracking' => __('Please enter a tracking number.', 'postex-tracking'),
-                'loading_text' => __('Tracking your order...', 'postex-tracking'),
-                'not_found_message' => __('RECORD NOT FOUND', 'postex-tracking')
+                'nonce' => wp_create_nonce(POSTEX_NONCE_TEST_CONNECTION),
+                'testing_text' => __('Testing connection...', 'postex-tracking'),
+                'error_text' => __('Error testing connection', 'postex-tracking')
             )
         );
     }
-}
+
+    /**
+     * Enqueue frontend scripts and styles
+     */
+    public function enqueue_scripts() {
+        // Only load on pages where our shortcode is used
+        global $post;
+        if (is_a($post, 'WP_Post') && has_shortcode($post->post_content, 'postex_tracking_form')) {
+            wp_enqueue_style(
+                'postex-tracking-style',
+                POSTEX_TRACKING_URL . 'assets/css/tracking.css',
+                array(),
+                POSTEX_TRACKING_VERSION
+            );
+
+            wp_enqueue_script(
+                'postex-tracking-script',
+                POSTEX_TRACKING_URL . 'assets/js/tracking.js',
+                array('jquery'),
+                POSTEX_TRACKING_VERSION,
+                true
+            );
+
+            wp_localize_script(
+                'postex-tracking-script',
+                'postex_tracking',
+                array(
+                    'ajax_url' => admin_url('admin-ajax.php'),
+                    'nonce' => wp_create_nonce(POSTEX_NONCE_TRACKING),
+                    'error_message' => __('An error occurred. Please try again.', 'postex-tracking'),
+                    'empty_tracking' => __('Please enter a tracking number.', 'postex-tracking'),
+                    'loading_text' => __('Tracking your order...', 'postex-tracking'),
+                    'not_found_message' => __('RECORD NOT FOUND', 'postex-tracking')
+                )
+            );
+        }
+    }
     
     /**
      * Tracking form shortcode
@@ -305,153 +328,106 @@ public function enqueue_scripts() {
     /**
      * AJAX handler for tracking orders
      */
-    /**
- * AJAX handler for tracking orders
- */
-public function ajax_track_order() {
-    // Verify nonce
-    if (!isset($_POST['nonce']) || !wp_verify_nonce($_POST['nonce'], 'postex-tracking-nonce')) {
-        wp_send_json_error(array(
-            'message' => __('Security check failed.', 'postex-tracking')
-        ));
-    }
-    
-    // Get tracking number
-    $tracking_number = isset($_POST['tracking_number']) ? sanitize_text_field($_POST['tracking_number']) : '';
-    
-    if (empty($tracking_number)) {
-        wp_send_json_error(array(
-            'message' => __('Please enter a tracking number.', 'postex-tracking')
-        ));
-    }
-    
-    // Get API token
-    $api_token = get_option('postex_api_token');
-    
-    if (empty($api_token)) {
-        wp_send_json_error(array(
-            'message' => __('API token is not configured. Please contact the site administrator.', 'postex-tracking')
-        ));
-    }
-    
-    // Make API request
-    $response = $this->api->get_tracking_info($tracking_number);
-    
-    if (is_wp_error($response)) {
-        wp_send_json_error(array(
-            'message' => $response->get_error_message()
-        ));
-    }
-    
-    // Format and return tracking info
-    $tracking_info = $this->api->format_tracking_info($response);
-    
-    if (!$tracking_info) {
-        wp_send_json_error(array(
-            'message' => __('RECORD NOT FOUND', 'postex-tracking')
-        ));
-    }
-    
-    wp_send_json_success(array(
-        'tracking_info' => $tracking_info
-    ));
-}
-    
-    /**
- * AJAX handler for testing API connection
- */
-public function test_api_connection() {
-    // Verify nonce
-    if (!isset($_POST['nonce']) || !wp_verify_nonce($_POST['nonce'], 'postex-test-connection')) {
-        wp_send_json_error(array(
-            'message' => __('Security check failed.', 'postex-tracking')
-        ));
-    }
-    
-    // Get API token
-    $api_token = get_option('postex_api_token');
-    
-    if (empty($api_token)) {
-        wp_send_json_error(array(
-            'message' => __('API token is not configured.', 'postex-tracking')
-        ));
-        return;
-    }
-    
-    try {
-        // Test API connection by making a simple request
-        $url = 'https://api.postex.pk/services/integration/api/order/v1/get-operational-city';
-        
-        $args = array(
-            'headers' => array(
-                'token' => $api_token,
-                'Content-Type' => 'application/json'
-            ),
-            'timeout' => 30
-        );
-        
-        // Make the request with detailed error handling
-        $response = wp_remote_get($url, $args);
-        
+    public function ajax_track_order() {
+        // Verify nonce
+        if (!isset($_POST['nonce']) || !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['nonce'])), POSTEX_NONCE_TRACKING)) {
+            wp_send_json_error(array(
+                'message' => __('Security check failed.', 'postex-tracking')
+            ));
+        }
+
+        // Get tracking number
+        $tracking_number = isset($_POST['tracking_number']) ? sanitize_text_field(wp_unslash($_POST['tracking_number'])) : '';
+
+        if (empty($tracking_number)) {
+            wp_send_json_error(array(
+                'message' => __('Please enter a tracking number.', 'postex-tracking')
+            ));
+        }
+
+        // Get API token
+        $api_token = get_option(POSTEX_OPTION_API_TOKEN);
+
+        if (empty($api_token)) {
+            wp_send_json_error(array(
+                'message' => __('API token is not configured. Please contact the site administrator.', 'postex-tracking')
+            ));
+        }
+
+        // Make API request
+        $response = $this->api->get_tracking_info($tracking_number);
+
         if (is_wp_error($response)) {
             wp_send_json_error(array(
-                'message' => 'WP Error: ' . $response->get_error_message()
+                'message' => $response->get_error_message()
             ));
-            return;
         }
-        
-        $response_code = wp_remote_retrieve_response_code($response);
-        $response_body = wp_remote_retrieve_body($response);
-        
-        if ($response_code !== 200) {
+
+        // Format and return tracking info
+        $tracking_info = $this->api->format_tracking_info($response);
+
+        if (!$tracking_info) {
             wp_send_json_error(array(
-                'message' => sprintf(__('API Error: HTTP %s - Response: %s', 'postex-tracking'), $response_code, $response_body)
+                'message' => __('RECORD NOT FOUND', 'postex-tracking')
             ));
-            return;
         }
-        
-        $data = json_decode($response_body, true);
-        
-        if (json_last_error() !== JSON_ERROR_NONE) {
-            wp_send_json_error(array(
-                'message' => __('Error decoding API response: ' . json_last_error_msg(), 'postex-tracking')
-            ));
-            return;
-        }
-        
-        if (!isset($data['statusCode']) || $data['statusCode'] !== '200') {
-            $message = isset($data['statusMessage']) ? $data['statusMessage'] : __('Unknown error in API response', 'postex-tracking');
-            wp_send_json_error(array(
-                'message' => $message,
-                'data' => $data
-            ));
-            return;
-        }
-        
-        // Success!
+
         wp_send_json_success(array(
-            'message' => __('Connection successful! API is working correctly.', 'postex-tracking'),
-            'cities_count' => isset($data['dist']) && is_array($data['dist']) ? count($data['dist']) : 0
+            'tracking_info' => $tracking_info
         ));
-        
-    } catch (Exception $e) {
-        wp_send_json_error(array(
-            'message' => 'Exception: ' . $e->getMessage()
+    }
+    
+    /**
+     * AJAX handler for testing API connection
+     */
+    public function test_api_connection() {
+        // Verify nonce
+        if (!isset($_POST['nonce']) || !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['nonce'])), POSTEX_NONCE_TEST_CONNECTION)) {
+            wp_send_json_error(array(
+                'message' => __('Security check failed.', 'postex-tracking')
+            ));
+        }
+
+        // Get API token
+        $api_token = get_option(POSTEX_OPTION_API_TOKEN);
+
+        if (empty($api_token)) {
+            wp_send_json_error(array(
+                'message' => __('API token is not configured.', 'postex-tracking')
+            ));
+        }
+
+        // Test API connection using the API class
+        $response = $this->api->get_operational_cities();
+
+        if (is_wp_error($response)) {
+            wp_send_json_error(array(
+                'message' => sprintf(
+                    __('Connection failed: %s', 'postex-tracking'),
+                    $response->get_error_message()
+                )
+            ));
+        }
+
+        // Success!
+        $cities_count = isset($response['dist']) && is_array($response['dist']) ? count($response['dist']) : 0;
+        wp_send_json_success(array(
+            'message' => sprintf(
+                __('Connection successful! API is working correctly. Found %d operational cities.', 'postex-tracking'),
+                $cities_count
+            )
         ));
     }
 }
-}
 
-// Initialize the plugin
+/**
+ * Initialize and return plugin instance
+ *
+ * @return PostEx_Order_Tracking Plugin instance
+ */
 function postex_tracking_init() {
     return PostEx_Order_Tracking::get_instance();
 }
 
-// Add AJAX action for API connection test
-add_action('wp_ajax_postex_test_connection', function() {
-    $plugin = postex_tracking_init();
-    $plugin->test_api_connection();
-});
-
 // Start the plugin
-$GLOBALS['postex_tracking'] = postex_tracking_init();
+postex_tracking_init();

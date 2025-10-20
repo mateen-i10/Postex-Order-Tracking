@@ -1,170 +1,300 @@
-// Define AJAX URL for frontend - this will be populated by WordPress
-var ajaxurl = (typeof ajaxurl !== 'undefined') ? ajaxurl : postex_tracking.ajax_url;
+/**
+ * PostEx Order Tracking - Frontend JavaScript
+ *
+ * @package PostEx_Order_Tracking
+ */
 
-jQuery(document).ready(function($) {
-    // Handle tracking button click
-    $('#postex-track-button').on('click', function() {
+(function($) {
+    'use strict';
+
+    // Define AJAX URL for frontend
+    const ajaxUrl = (typeof ajaxurl !== 'undefined') ? ajaxurl : postex_tracking.ajax_url;
+
+    /**
+     * Initialize tracking functionality
+     */
+    function init() {
+        $('#postex-track-button').on('click', handleTrackButtonClick);
+        $('#postex-tracking-number').on('keypress', handleTrackingInputKeypress);
+    }
+
+    /**
+     * Handle track button click
+     */
+    function handleTrackButtonClick() {
         trackOrder();
-    });
+    }
 
-    // Allow pressing enter to submit
-    $('#postex-tracking-number').on('keypress', function(e) {
+    /**
+     * Handle keypress on tracking input
+     *
+     * @param {Event} e - Keypress event
+     */
+    function handleTrackingInputKeypress(e) {
         if (e.which === 13) {
             e.preventDefault();
             trackOrder();
         }
-    });
+    }
 
+    /**
+     * Track order by tracking number
+     */
     function trackOrder() {
-        var trackingNumber = $('#postex-tracking-number').val().trim();
-        var resultsContainer = $('#postex-tracking-results');
-        
+        const trackingNumber = $('#postex-tracking-number').val().trim();
+        const $resultsContainer = $('#postex-tracking-results');
+
         // Validate tracking number
         if (!trackingNumber) {
-            resultsContainer.html(
-                '<div class="postex-error">' + 
-                postex_tracking.empty_tracking + 
-                '</div>'
-            );
+            showError($resultsContainer, postex_tracking.empty_tracking);
             return;
         }
-        
+
         // Show loading indicator
-        resultsContainer.html(
-            '<div class="postex-loading">' + 
-            (postex_tracking.loading_text || 'Tracking your order...') + 
-            '</div>'
-        ).show();
-        
+        showLoading($resultsContainer);
+
         // Make AJAX request
-        $.post(ajaxurl, {
-            action: 'postex_track_order',
-            tracking_number: trackingNumber,
-            nonce: postex_tracking.nonce
-        }, function(response) {
-            console.log('Response received:', response);
-            
-            if (response.success && response.data && response.data.tracking_info) {
-                displayTrackingInfo(response.data.tracking_info);
-            } else {
-                var errorMessage = response.data && response.data.message 
-                    ? response.data.message 
-                    : postex_tracking.error_message;
-                    
-                resultsContainer.html(
-                    '<div class="postex-error">' + 
-                    errorMessage + 
-                    '</div>'
-                );
+        $.ajax({
+            url: ajaxUrl,
+            type: 'POST',
+            data: {
+                action: 'postex_track_order',
+                tracking_number: trackingNumber,
+                nonce: postex_tracking.nonce
+            },
+            success: function(response) {
+                handleTrackingResponse(response, $resultsContainer);
+            },
+            error: function(xhr, status, error) {
+                console.error('AJAX error:', status, error);
+                showError($resultsContainer, postex_tracking.error_message);
             }
-        }).fail(function(xhr, status, error) {
-            console.error('AJAX error:', status, error);
-            resultsContainer.html(
-                '<div class="postex-error">' + 
-                postex_tracking.error_message + 
-                '</div>'
-            );
         });
     }
+
+    /**
+     * Handle tracking response
+     *
+     * @param {Object} response - AJAX response
+     * @param {jQuery} $container - Results container
+     */
+    function handleTrackingResponse(response, $container) {
+        if (response.success && response.data && response.data.tracking_info) {
+            displayTrackingInfo(response.data.tracking_info, $container);
+        } else {
+            const errorMessage = response.data && response.data.message
+                ? response.data.message
+                : postex_tracking.error_message;
+            showError($container, errorMessage);
+        }
+    }
+
+    /**
+     * Show loading state
+     *
+     * @param {jQuery} $container - Container element
+     */
+    function showLoading($container) {
+        $container.html(`<div class="postex-loading">${escapeHtml(postex_tracking.loading_text)}</div>`).show();
+    }
+
+    /**
+     * Show error message
+     *
+     * @param {jQuery} $container - Container element
+     * @param {string} message - Error message
+     */
+    function showError($container, message) {
+        $container.html(`<div class="postex-error">${escapeHtml(message)}</div>`);
+    }
     
-    function displayTrackingInfo(trackingInfo) {
-        // Implementation of the display function
-        var resultsContainer = $('#postex-tracking-results');
-        
+    /**
+     * Display tracking information
+     *
+     * @param {Object} trackingInfo - Tracking information data
+     * @param {jQuery} $container - Container element
+     */
+    function displayTrackingInfo(trackingInfo, $container) {
         if (!trackingInfo) {
-            resultsContainer.html(
-                '<div class="postex-error">' + 
-                'No tracking information available for this number.' + 
-                '</div>'
-            );
+            showError($container, 'No tracking information available for this number.');
             return;
         }
-        
-        // Build HTML for tracking info
-        var html = '<div class="postex-tracking-result">';
-        
-        // Header with order reference and status
-        html += '<div class="postex-tracking-header">';
-        html += '<h3>Order #' + (trackingInfo.order_reference || 'N/A') + '</h3>';
-        html += '<div class="postex-status-badge ' + (trackingInfo.status_class || '') + '">' + trackingInfo.current_status + '</div>';
-        html += '</div>';
-        
-        // Order summary
-        html += '<div class="postex-tracking-summary">';
-        
-        html += '<div class="postex-tracking-detail">';
-        html += '<span class="label">Tracking Number:</span>';
-        html += '<span class="value">' + trackingInfo.tracking_number + '</span>';
-        html += '</div>';
-        
-        if (trackingInfo.order_date) {
-            html += '<div class="postex-tracking-detail">';
-            html += '<span class="label">Order Date:</span>';
-            html += '<span class="value">' + trackingInfo.order_date + '</span>';
-            html += '</div>';
-        }
-        
-        html += '<div class="postex-tracking-detail">';
-        html += '<span class="label">Amount:</span>';
-        html += '<span class="value">' + trackingInfo.amount + ' PKR</span>';
-        html += '</div>';
-        
-        html += '</div>'; // End summary
-        
-        // Tracking history
-        if (trackingInfo.tracking_history && trackingInfo.tracking_history.length > 0) {
-            html += '<div class="postex-tracking-timeline">';
-            html += '<h4>Tracking History</h4>';
-            html += '<ul class="postex-timeline">';
-            
-            // Loop through tracking history events
-            trackingInfo.tracking_history.forEach(function(item) {
-                html += '<li class="postex-timeline-item">';
-                html += '<div class="postex-timeline-marker"></div>';
-                html += '<div class="postex-timeline-content">';
-                html += '<h5>' + item.status + '</h5>';
-                html += '<p class="postex-timeline-date">' + item.date + '</p>';
-                html += '</div>';
-                html += '</li>';
-            });
-            
-            html += '</ul>';
-            html += '</div>';
-        }
-        
-        // Shipping details
-        html += '<div class="postex-shipping-details">';
-        html += '<h4>Shipping Details</h4>';
-        html += '<div class="postex-shipping-info">';
-        
-        html += '<div class="postex-shipping-detail">';
-        html += '<span class="label">Recipient:</span>';
-        html += '<span class="value">' + trackingInfo.customer_name + '</span>';
-        html += '</div>';
-        
-        html += '<div class="postex-shipping-detail">';
-        html += '<span class="label">Phone:</span>';
-        html += '<span class="value">' + trackingInfo.customer_phone + '</span>';
-        html += '</div>';
-        
-        html += '<div class="postex-shipping-detail">';
-        html += '<span class="label">Address:</span>';
-        html += '<span class="value">' + trackingInfo.delivery_address + '</span>';
-        html += '</div>';
-        
-        if (trackingInfo.city) {
-            html += '<div class="postex-shipping-detail">';
-            html += '<span class="label">City:</span>';
-            html += '<span class="value">' + trackingInfo.city + '</span>';
-            html += '</div>';
-        }
-        
-        html += '</div>'; // End shipping info
-        html += '</div>'; // End shipping details
-        
-        html += '</div>'; // End tracking result
-        
-        // Update the container with tracking info
-        resultsContainer.html(html);
+
+        const html = buildTrackingInfoHtml(trackingInfo);
+        $container.html(html);
     }
-});
+
+    /**
+     * Build tracking info HTML
+     *
+     * @param {Object} info - Tracking information
+     * @return {string} HTML string
+     */
+    function buildTrackingInfoHtml(info) {
+        return `
+            <div class="postex-tracking-result">
+                ${buildHeaderHtml(info)}
+                ${buildSummaryHtml(info)}
+                ${buildTimelineHtml(info)}
+                ${buildShippingDetailsHtml(info)}
+            </div>
+        `;
+    }
+
+    /**
+     * Build header HTML
+     *
+     * @param {Object} info - Tracking information
+     * @return {string} HTML string
+     */
+    function buildHeaderHtml(info) {
+        const orderRef = escapeHtml(info.order_reference || 'N/A');
+        const statusClass = escapeHtml(info.status_class || '');
+        const currentStatus = escapeHtml(info.current_status || '');
+
+        return `
+            <div class="postex-tracking-header">
+                <h3>Order #${orderRef}</h3>
+                <div class="postex-status-badge ${statusClass}">${currentStatus}</div>
+            </div>
+        `;
+    }
+
+    /**
+     * Build summary HTML
+     *
+     * @param {Object} info - Tracking information
+     * @return {string} HTML string
+     */
+    function buildSummaryHtml(info) {
+        const trackingNumber = escapeHtml(info.tracking_number || '');
+        const orderDate = info.order_date ? escapeHtml(info.order_date) : '';
+        const amount = escapeHtml(info.amount || '0');
+
+        const orderDateHtml = orderDate ? `
+            <div class="postex-tracking-detail">
+                <span class="label">Order Date:</span>
+                <span class="value">${orderDate}</span>
+            </div>
+        ` : '';
+
+        return `
+            <div class="postex-tracking-summary">
+                <div class="postex-tracking-detail">
+                    <span class="label">Tracking Number:</span>
+                    <span class="value">${trackingNumber}</span>
+                </div>
+                ${orderDateHtml}
+                <div class="postex-tracking-detail">
+                    <span class="label">Amount:</span>
+                    <span class="value">${amount} PKR</span>
+                </div>
+            </div>
+        `;
+    }
+
+    /**
+     * Build timeline HTML
+     *
+     * @param {Object} info - Tracking information
+     * @return {string} HTML string
+     */
+    function buildTimelineHtml(info) {
+        if (!info.tracking_history || info.tracking_history.length === 0) {
+            return '';
+        }
+
+        const timelineItems = info.tracking_history.map(item => {
+            const status = escapeHtml(item.status || '');
+            const date = escapeHtml(item.date || '');
+
+            return `
+                <li class="postex-timeline-item">
+                    <div class="postex-timeline-marker"></div>
+                    <div class="postex-timeline-content">
+                        <h5>${status}</h5>
+                        <p class="postex-timeline-date">${date}</p>
+                    </div>
+                </li>
+            `;
+        }).join('');
+
+        return `
+            <div class="postex-tracking-timeline">
+                <h4>Tracking History</h4>
+                <ul class="postex-timeline">
+                    ${timelineItems}
+                </ul>
+            </div>
+        `;
+    }
+
+    /**
+     * Build shipping details HTML
+     *
+     * @param {Object} info - Tracking information
+     * @return {string} HTML string
+     */
+    function buildShippingDetailsHtml(info) {
+        const customerName = escapeHtml(info.customer_name || '');
+        const customerPhone = escapeHtml(info.customer_phone || '');
+        const deliveryAddress = escapeHtml(info.delivery_address || '');
+        const city = info.city ? escapeHtml(info.city) : '';
+
+        const cityHtml = city ? `
+            <div class="postex-shipping-detail">
+                <span class="label">City:</span>
+                <span class="value">${city}</span>
+            </div>
+        ` : '';
+
+        return `
+            <div class="postex-shipping-details">
+                <h4>Shipping Details</h4>
+                <div class="postex-shipping-info">
+                    <div class="postex-shipping-detail">
+                        <span class="label">Recipient:</span>
+                        <span class="value">${customerName}</span>
+                    </div>
+                    <div class="postex-shipping-detail">
+                        <span class="label">Phone:</span>
+                        <span class="value">${customerPhone}</span>
+                    </div>
+                    <div class="postex-shipping-detail">
+                        <span class="label">Address:</span>
+                        <span class="value">${deliveryAddress}</span>
+                    </div>
+                    ${cityHtml}
+                </div>
+            </div>
+        `;
+    }
+
+    /**
+     * Escape HTML to prevent XSS
+     *
+     * @param {string} text - Text to escape
+     * @return {string} Escaped text
+     */
+    function escapeHtml(text) {
+        if (typeof text !== 'string') {
+            return text;
+        }
+
+        const map = {
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#039;'
+        };
+
+        return text.replace(/[&<>"']/g, function(m) {
+            return map[m];
+        });
+    }
+
+    // Initialize when document is ready
+    $(document).ready(init);
+
+})(jQuery);
