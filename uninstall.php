@@ -12,8 +12,22 @@ if (!defined('WP_UNINSTALL_PLUGIN')) {
     exit;
 }
 
-// Delete options
-delete_option('postex_api_token');
+// Define option name constant (matches main plugin file)
+define('POSTEX_OPTION_API_TOKEN', 'postex_api_token');
 
-// You can add more cleanup here if needed in future versions
-// For example, if you store any transients or custom post types
+/**
+ * Clean up plugin data
+ */
+function postex_cleanup_plugin_data() {
+    // Delete plugin options
+    delete_option(POSTEX_OPTION_API_TOKEN);
+
+    // Delete any transients (if we add them in the future)
+    delete_transient('postex_api_cache');
+
+    // Note: This plugin doesn't create custom tables or post types,
+    // but if it did in the future, cleanup code would go here
+}
+
+// Run cleanup
+postex_cleanup_plugin_data();
